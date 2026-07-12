@@ -1,5 +1,5 @@
 name: 'Busbar — gh-env-scratch-save'
-description: 'Create or update a GitHub Environment and store scratch-org credentials from sf-org-create there.'
+description: "Create or update a GitHub Environment and store a scratch org's non-secret identifiers there (instance URL, usernames, record ids) as Environment Variables. Never stores a Salesforce access token or any credential material."
 author: 'Busbar'
 
 inputs:
@@ -17,7 +17,8 @@ inputs:
     default: ''
   # Authentication is EXCLUSIVELY via the Busbar GitHub App — this action never
   # uses GITHUB_TOKEN. The App mints a least-privilege, repo-pinned token
-  # (environments:read + secrets:write).
+  # (administration:write + environments:write — the latter covers both the
+  # environment secrets and variables APIs).
   github-app-id:
     description: 'GitHub App id (REQUIRED). The App mints a least-privilege installation token for the target repo.'
     required: true
@@ -49,8 +50,9 @@ outputs:
 
 # The binary owns all logic and UX: it reads its inputs from INPUT_*, resolves
 # the GitHub API token (token or App creds), creates/updates the environment,
-# stores the scratch-org secrets, and writes GITHUB_OUTPUT, the step summary and
-# an annotation. This action only installs it and passes inputs through.
+# stores the scratch org's non-secret identifiers as Environment Variables, and
+# writes GITHUB_OUTPUT, the step summary and an annotation. This action only
+# installs it and passes inputs through.
 runs:
   using: 'composite'
   steps:
@@ -70,18 +72,19 @@ runs:
         INPUT_REPOSITORY: ${{ inputs.repository }}
         # Authentication is EXCLUSIVELY via the Busbar GitHub App. GITHUB_TOKEN is
         # never passed or used — the App mints a least-privilege, repo-pinned token
-        # (environments:read + secrets:write).
+        # (administration:write + environments:write — the latter covers both the
+        # environment secrets and variables APIs).
         INPUT_GITHUB_APP_ID: ${{ inputs.github-app-id }}
         INPUT_GITHUB_APP_PRIVATE_KEY: ${{ inputs.github-app-private-key }}
         GITHUB_REPOSITORY: ${{ github.repository }}
       run: |
         set -euo pipefail
         echo "::group::Source credentials"
-        echo "Storing scratch-org credentials from '${INPUT_CREDENTIALS_PATH}' into the '${INPUT_ENVIRONMENT_NAME}' GitHub Environment of repo '${INPUT_REPOSITORY:-$GITHUB_REPOSITORY}'"
+        echo "Reading '${INPUT_CREDENTIALS_PATH}' to store its non-secret identifiers into the '${INPUT_ENVIRONMENT_NAME}' GitHub Environment of repo '${INPUT_REPOSITORY:-$GITHUB_REPOSITORY}'"
         ls -la "${INPUT_CREDENTIALS_PATH}"
         echo "::endgroup::"
         # The binary owns the App-token mint, the create-or-update of the
-        # environment, the secret writes (secrets:write), and
+        # environment, the Environment Variable writes, and
         # GITHUB_OUTPUT/summary/annotation. Any non-zero exit aborts the step.
         gh-env-scratch-save
         echo "Saved: environment='${{ steps.save.outputs.environment_name }}' repository='${{ steps.save.outputs.repository }}' ScratchOrg=${{ steps.save.outputs.scratch_org_id }} ScratchOrgInfo=${{ steps.save.outputs.scratch_org_info_id }}"
